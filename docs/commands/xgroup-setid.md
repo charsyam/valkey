@@ -6,6 +6,8 @@ For instance if you want the consumers in a consumer group to re-process all the
 
     XGROUP SETID mystream mygroup 0
 
+If the ID moves backward, blocked `XREADGROUP` consumers are woken to read entries that are now available again.
+
 The optional `entries_read` argument can be specified to enable consumer group lag tracking for an arbitrary ID.
 An arbitrary ID is any ID that isn't the ID of the stream's first entry, its last entry or the zero ("0-0") ID.
 This can be useful you know exactly how many entries are between the arbitrary ID (excluding it) and the stream's last entry.

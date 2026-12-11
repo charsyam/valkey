@@ -2881,12 +2881,14 @@ void xgroupCommand(client *c) {
         } else if (streamParseIDOrReply(c, c->argv[4], &id, 0) != C_OK) {
             return;
         }
+        int last_id_moved_back = streamCompareID(&id, &cg->last_id) < 0;
         cg->last_id = id;
         cg->entries_read = entries_read;
         signalModifiedKey(c, c->db, c->argv[2]);
         server.dirty++;
         notifyKeyspaceEvent(NOTIFY_STREAM, "xgroup-setid", c->argv[2], c->db->id);
         addReply(c, shared.ok);
+        if (last_id_moved_back) signalKeyAsReady(c->db, c->argv[2], OBJ_STREAM);
     } else if (!strcasecmp(opt, "DESTROY") && c->argc == 4) {
         if (cg) {
             raxRemove(s->cgroups, (unsigned char *)grpname, sdslen(grpname), NULL);

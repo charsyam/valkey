@@ -621,6 +621,64 @@ start_server {
         $rd2 close
     }
 
+    test {XGROUP SETID rewind serves available entries and leaves other readers blocked} {
+        r DEL setid-wake-stream
+        test_defer {r DEL setid-wake-stream}
+        r XADD setid-wake-stream 1-0 f v1
+        r XADD setid-wake-stream 2-0 f v2
+        r XGROUP CREATE setid-wake-stream mygroup $
+
+        set first_reader [valkey_deferring_client]
+        test_defer {$first_reader close}
+        set second_reader [valkey_deferring_client]
+        test_defer {$second_reader close}
+        $first_reader XREADGROUP GROUP mygroup Alice COUNT 1 BLOCK 0 STREAMS setid-wake-stream >
+        wait_for_blocked_clients_count 1
+        $second_reader XREADGROUP GROUP mygroup Bob COUNT 1 BLOCK 0 STREAMS setid-wake-stream >
+        wait_for_blocked_clients_count 2
+
+        assert_equal OK [r XGROUP SETID setid-wake-stream mygroup 1-0]
+        wait_for_blocked_clients_count 1 [expr {$::valgrind ? 500 : 100}]
+        assert_equal {{setid-wake-stream {{2-0 {f v2}}}}} [$first_reader read]
+
+        r XADD setid-wake-stream 3-0 f v3
+        wait_for_blocked_clients_count 0 [expr {$::valgrind ? 500 : 100}]
+        assert_equal {{setid-wake-stream {{3-0 {f v3}}}}} [$second_reader read]
+    }
+
+    test {XGROUP SETID without rewind does not retry blocked XREADGROUP} {
+        r DEL setid-no-wake-stream
+        test_defer {r DEL setid-no-wake-stream}
+        r XADD setid-no-wake-stream 1-0 f v1
+        r XGROUP CREATE setid-no-wake-stream mygroup $
+
+        set rd [valkey_deferring_client]
+        test_defer {$rd close}
+        $rd XREADGROUP GROUP mygroup Alice BLOCK 0 STREAMS setid-no-wake-stream >
+        wait_for_blocked_clients_count 1
+        # Re-executing the blocked command would update the consumer's seen-time.
+        wait_for_condition 100 10 {
+            [dict get [lindex [r XINFO CONSUMERS setid-no-wake-stream mygroup] 0] idle] >= 10
+        } else {
+            fail "Consumer idle time did not advance"
+        }
+
+        set group [lindex [dict get [r XINFO STREAM setid-no-wake-stream FULL] groups] 0]
+        set seen_time [dict get [lindex [dict get $group consumers] 0] seen-time]
+
+        assert_equal OK [r XGROUP SETID setid-no-wake-stream mygroup $]
+        set group [lindex [dict get [r XINFO STREAM setid-no-wake-stream FULL] groups] 0]
+        assert_equal $seen_time [dict get [lindex [dict get $group consumers] 0] seen-time]
+
+        assert_equal OK [r XGROUP SETID setid-no-wake-stream mygroup 5-0]
+        set group [lindex [dict get [r XINFO STREAM setid-no-wake-stream FULL] groups] 0]
+        assert_equal $seen_time [dict get [lindex [dict get $group consumers] 0] seen-time]
+        assert_equal 1 [s blocked_clients]
+
+        r XADD setid-no-wake-stream 6-0 f v2
+        assert_equal {{setid-no-wake-stream {{6-0 {f v2}}}}} [$rd read]
+    }
+
     test {XGROUP DESTROY should unblock XREADGROUP with -NOGROUP} {
         r config resetstat
         r del mystream
