@@ -431,7 +431,8 @@ int clusterNodeParseAddressString(clusterNode *n, char *str) {
     char *port = strrchr(ip, ':');
     if (!port) goto err;
     size_t iplen = port - ip;
-    if (iplen >= sizeof(n->ip)) goto err;
+    /* The IP field can also contain a hostname. Check nodes.conf characters only. */
+    if (iplen >= sizeof(n->ip) || !isValidAuxString(ip, iplen)) goto err;
     *port++ = '\0';
     char *busp = strchr(port, '@');
     if (busp) *busp++ = '\0';
