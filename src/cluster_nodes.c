@@ -439,6 +439,9 @@ int clusterNodeParseAddressString(clusterNode *n, char *str) {
     if (parseNodePort(port, strlen(port), &client_port) == C_ERR) goto err;
     if (busp && parseNodePort(busp, strlen(busp), &bus_port) == C_ERR) goto err;
 
+    /* nodes.conf stores the hostname without quoting or escaping it. */
+    if (aux_argc > 1 && !isValidAuxString(aux_argv[1], sdslen(aux_argv[1]))) goto err;
+
     /* Validate every field before calling any setters. In particular,
      * setting shard-id can also move the node's replicas between shards. */
     char *values[af_count] = {0};

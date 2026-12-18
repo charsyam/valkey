@@ -194,6 +194,8 @@ test "Raft proto: a rejected HELLO address doesn't change the sender" {
         # Without @cport the effective TCP port plus 10000 must fit.
         lappend bad_addrs "127.0.0.1:55536,evil.host"
         lappend bad_addrs "127.0.0.1:9999,evil.host,tcp-port=60000"
+        lappend bad_addrs {127.0.0.1:9999@19999,bad"host}
+        lappend bad_addrs "127.0.0.1:9999@19999,bad\thost"
         # An invalid field must also prevent earlier fields from being applied.
         foreach field {voter=bogus no-such-field=1 tcp-port=99999 tls-port=abc
                        client-tcp-port=123456 client-tls-port=-1 client-ipv4=invalid
@@ -730,6 +732,8 @@ test "Raft proto: INSTALL_SNAPSHOT validation and node removal" {
         set bad_addrs [list invalid-address "[string repeat 1 200]:9994@19994" \
             "127.0.0.1:60000" "127.0.0.1:9994@65536" "$leader_addr,client-tcp-port=99999" \
             "$leader_addr,client-ipv4=invalid" "127.0.0.1:9994@19994,,shard-id=invalid"]
+        # A quoted address can contain a space that would not survive a nodes.conf rewrite.
+        lappend bad_addrs {"127.0.0.1:9994@19994,bad host"}
         set expected_rejections 5
         foreach bad_addr $bad_addrs {
             set snapshot "INSTALL_SNAPSHOT $leader_id 1 10 1"
